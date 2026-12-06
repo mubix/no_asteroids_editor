@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>No Asteroids Save Editor</title>
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#workspace">Skip to editor</a>
+  <header class="masthead">
+    <div class="brand"><img src="/icon.svg" width="46" height="46" alt=""><div><h1>No Asteroids <span>Save Editor</span></h1><p>Your next shift, on your terms.</p></div></div>
+    <div class="header-actions"><a href="https://store.steampowered.com/app/5527800/No_Asteroids/" target="_blank" rel="noreferrer">Support the game <span aria-hidden="true">↗</span></a><button id="quit" class="quiet">Quit editor</button></div>
+  </header>
+  <div class="app-shell">
+    <aside class="dock" aria-label="Save selection">
+      <div class="dock-heading"><h2>Your saves</h2><button id="scan" class="icon-button" aria-label="Rescan saved games" title="Rescan saved games" data-icon="refresh"></button></div>
+      <p class="muted small">Steam slots on this computer</p>
+      <div id="slots" aria-live="polite"><p>Looking for your saves…</p></div>
+      <button id="choose-folder" class="choose-folder" data-icon="folder" hidden>Choose folder…</button>
+      <details class="folder-picker"><summary>Find a different folder</summary><p class="small">Paste a Steam, userdata, or remote folder. You can also paste a full save.json path.</p><label for="folder">Folder or save path</label><input id="folder" type="text" spellcheck="false" placeholder="C:\Program Files (x86)\Steam"><button id="open-folder" data-icon="folder">Find saves</button></details>
+      <p id="editor-version" class="small muted"></p>
+      <div class="dock-note"><span data-icon="shield"></span><p>Edits stay on this computer.<br>A save and world backup is created before every write.</p></div>
+      <footer>Made for players of <a href="https://store.steampowered.com/app/5527800/No_Asteroids/" target="_blank" rel="noreferrer">No Asteroids</a> by <a href="https://store.steampowered.com/search/?developer=Unruled%20Games" target="_blank" rel="noreferrer">Unruled Games</a>.<br>Independent community tool. Thank you for making the game.</footer>
+    </aside>
+    <main id="workspace" tabindex="-1">
+      <div id="message" role="status" aria-live="polite"></div>
+      <section id="empty" class="empty-state" hidden><span class="empty-icon" data-icon="folder"></span><h2>Bring your campaign aboard.</h2><p>No occupied Steam save slots were found. Use “Choose folder…” on Windows or “Find a different folder” and point the editor at your game's remote folder.</p><p class="path-example">Steam\userdata\your account\5527800\remote</p><p class="small">If you only have the game's AppData database, launch the game with Steam Cloud enabled and let it finish syncing first. This editor reads the Steam JSON files.</p></section>
+      <div id="editor" hidden>
+        <section class="campaign-head"><div><p class="eyebrow" id="slot-file"></p><h2 id="campaign-title">Your campaign</h2><p id="campaign-meta" class="muted"></p></div><button id="reload" data-icon="refresh">Reload slot</button></section>
+        <div id="compatibility" class="notice" hidden></div>
+        <details class="file-details"><summary><span data-icon="world"></span><span id="world-summary">Save and world</span></summary><dl id="file-meta"></dl><p class="small">The world holds the asteroid and detached bodies. Editing it could desynchronize your campaign, so it is preserved byte for byte.</p></details>
+        <div class="editing-layout">
+          <nav id="sections" class="section-nav" aria-label="Editing sections"></nav>
+          <section class="form-area" aria-labelledby="section-title">
+            <div class="section-heading"><div><h3 id="section-title">Campaign</h3><p id="section-description" class="muted small"></p></div><label class="search-label"><span data-icon="search"></span><span class="sr-only">Search all editable fields</span><input id="search" type="search" placeholder="Find a setting or ID"></label></div>
+            <div class="view-controls"><label><input id="changed-only" type="checkbox"> Changed fields only</label><label><input id="technical-details" type="checkbox"> Show technical details</label></div>
+            <div id="fields-validation" class="validation-summary" role="alert" hidden></div>
+            <form id="fields" novalidate></form>
+            <div id="backups" hidden></div>
+            <div id="guide" hidden><h4>Before your next shift</h4><ol><li>Close No Asteroids and wait for Steam Cloud to finish syncing.</li><li>Choose the correct account and slot. Edit the values you want to change.</li><li>Review changes and save. The editor keeps a backup of both files.</li><li>Start the game and check the campaign. Keep the backup until you have confirmed the result.</li></ol><h4>If a change does not appear</h4><p>Close the game again. Check that you edited the right account and slot, and that Steam did not replace the files. Reload the slot to see what is on disk. The editor advances the save timestamp by at least ten minutes to help the game recognize the edit.</p><h4>About these controls</h4><p>Reset a changed field to its loaded value, or use Changed fields only to review edits across sections. Show technical details reveals saved paths and IDs. Available controls follow the supported fields and defaults in your save. Sliders use documented upgrade ranges, and switches handle 0/1 upgrades. Existing values outside a range stay unchanged unless you explicitly choose Set to a supported value. Charge counts follow the selected Stock level and saved co-op sharing settings; the hints show the capacity in use. Credits, resources, and stored-module counts keep number inputs. Unknown fields, achievements, and world bytes are preserved. Asteroids edits only the postgame completion list; active contracts, rewards, and previous-year history stay unchanged. Some item labels are inferred from their IDs; the release includes a full save-format reference.</p><h4>Backups and restoration</h4><p>Backups are ZIP archives in <code>.no-asteroids-editor-backups</code> beside your saves. Use the Backups tab to preview campaign differences and world changes, then restore with the game closed. Restoring also backs up your current files and advances the save timestamp. For a manual recovery, extract the matching save and world together; a newer local copy may otherwise take priority.</p><p>Do not run the editor as administrator. If the folder is not writable, fix its permissions for your Windows account. If an editor crash leaves <code>.no-asteroids-editor.lock</code>, close all editor instances before removing that lock file.</p><p>Use edited campaigns in co-op only with the other players' agreement. This tool is unofficial and has no affiliation with Unruled Games.</p></div>
+          </section>
+        </div>
+        <div class="save-bar"><div><strong id="change-count">No unsaved changes</strong><p class="small muted">Your original files are backed up before saving.</p></div><div class="bar-actions"><button id="discard" disabled>Discard edits</button><button id="review" class="primary" disabled data-icon="save">Review changes</button></div></div>
+      </div>
+    </main>
+  </div>
+  <dialog id="review-dialog" aria-labelledby="review-title"><form method="dialog"><button class="dialog-close" aria-label="Close review">×</button></form><h2 id="review-title">Review your changes</h2><p id="review-description"></p><div id="review-list"></div><p class="small">The save timestamp will advance. A paired backup is created first. Tool ownership changes may also update tool history and the active tool.</p><label class="confirmation"><input id="closed-confirm" type="checkbox"><span>No Asteroids is closed and Steam has finished syncing.</span></label><p id="dialog-error" class="error-text" role="alert"></p><div class="dialog-actions"><button id="cancel-review">Keep editing</button><button id="commit" class="primary" disabled data-icon="save">Back up &amp; save</button></div></dialog>
+</body>
+</html>

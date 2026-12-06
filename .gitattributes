@@ -1,0 +1,2 @@
+# Keep text checkouts identical on Windows and Unix, including gofmt input.
+* text=auto eol=lf

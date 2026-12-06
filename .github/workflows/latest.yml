@@ -1,0 +1,120 @@
+name: Build and publish latest
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: latest-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.x'
+          cache: false
+      - name: Check formatting
+        shell: bash
+        run: |
+          format_report="$(mktemp)"
+          trap 'rm -f "$format_report"' EXIT
+          gofmt -l cmd internal > "$format_report"
+          if [[ -s "$format_report" ]]; then
+            echo 'These files need gofmt:'
+            cat "$format_report"
+            exit 1
+          fi
+      - name: Test (including native file replacement)
+        run: go test -race ./...
+      - name: Vet
+        run: go vet ./...
+      - name: Native Windows launch and save/restore
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./scripts/windows-smoke.ps1
+
+  browser:
+    # Keep the runner compatible with the pinned Playwright version.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.x'
+          cache: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build browser test executable
+        run: go build -o "$RUNNER_TEMP/no-asteroids-editor" ./cmd/no-asteroids-editor
+      - name: Install browser test tools
+        run: |
+          npm install --prefix "$RUNNER_TEMP/browser-tools" --no-save --package-lock=false playwright@1.57.0 @axe-core/playwright@4.11.0
+          "$RUNNER_TEMP/browser-tools/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Exercise editing and restoration in Chromium
+        env:
+          EDITOR_BINARY: ${{ runner.temp }}/no-asteroids-editor
+          NODE_PATH: ${{ runner.temp }}/browser-tools/node_modules
+        run: node scripts/browser-test.cjs
+
+  release:
+    needs: [test, browser]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.x'
+          cache: false
+      - name: Build Windows downloads
+        run: bash scripts/build-release.sh "${GITHUB_SHA::12}"
+      - name: Update the single latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Update one moving tag and release; never create per-commit releases.
+          if gh api "repos/$GH_REPO/git/ref/tags/latest" > /dev/null 2>&1; then
+            gh api --method PATCH "repos/$GH_REPO/git/refs/tags/latest" -f sha="$GITHUB_SHA" -F force=true
+          else
+            gh api --method POST "repos/$GH_REPO/git/refs" -f ref=refs/tags/latest -f sha="$GITHUB_SHA"
+          fi
+          cat > "$RUNNER_TEMP/release-notes.md" <<EOF
+          The current build from main, commit $GITHUB_SHA.
+
+          Download **windows-amd64** for most Windows PCs, or **windows-arm64** for Windows on ARM. Extract the ZIP and run **no-asteroids-editor.exe**. Your browser opens automatically.
+
+          Close No Asteroids and let Steam finish syncing before editing. Backups are created beside the save files. See the included README and save-format reference for compatibility and recovery guidance.
+
+          This is an unsigned, unofficial community tool for [No Asteroids by Unruled Games](https://store.steampowered.com/app/5527800/No_Asteroids/).
+          EOF
+          if gh release view latest > /dev/null 2>&1; then
+            gh release edit latest --title "Latest" --notes-file "$RUNNER_TEMP/release-notes.md" --latest
+          else
+            gh release create latest --verify-tag --title "Latest" --notes-file "$RUNNER_TEMP/release-notes.md" --latest
+          fi
+          gh release upload latest dist/no-asteroids-editor-windows-amd64.zip dist/no-asteroids-editor-windows-arm64.zip dist/SHA256SUMS.txt --clobber
+          # Remove obsolete asset names only after the current downloads are uploaded.
+          gh api "repos/$GH_REPO/releases/tags/latest" --jq '.assets[] | select(.name != "no-asteroids-editor-windows-amd64.zip" and .name != "no-asteroids-editor-windows-arm64.zip" and .name != "SHA256SUMS.txt") | .id' > "$RUNNER_TEMP/obsolete-assets.txt"
+          while IFS= read -r asset_id; do
+            if [[ -n "$asset_id" ]]; then gh api --method DELETE "repos/$GH_REPO/releases/assets/$asset_id"; fi
+          done < "$RUNNER_TEMP/obsolete-assets.txt"

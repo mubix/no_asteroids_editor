@@ -1,0 +1,8 @@
+/dist/
+/artifacts/
+*.exe
+*.test
+*.zip
+*.b64
+save*.json
+.no-asteroids-editor-backups/
